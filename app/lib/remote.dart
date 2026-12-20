@@ -266,6 +266,23 @@ class Activity {
       );
 }
 
+/// What the desk needs to hand a member their pairing code again: the code,
+/// the secret behind their rotating code, and the number on file.
+class MemberPairingInfo {
+  final String code;
+  final String codeSecret;
+  final String fullName;
+  final String phone;
+  const MemberPairingInfo({required this.code, required this.codeSecret, required this.fullName, required this.phone});
+
+  factory MemberPairingInfo.fromJson(Map<String, dynamic> j) => MemberPairingInfo(
+        code: j['code'] as String? ?? '',
+        codeSecret: j['code_secret'] as String? ?? '',
+        fullName: j['full_name'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+      );
+}
+
 /// A member who is inside right now, and the time they came in.
 class OpenSession {
   final String memberId;
@@ -463,6 +480,12 @@ class RemoteApi {
       query: {'order': 'ts.desc', 'limit': '$limit'},
     );
     return rows.map(Activity.fromJson).toList();
+  }
+
+  /// The pairing code for a member who already exists, PIN-checked server side.
+  Future<MemberPairingInfo> pairCode({required String pin, required String memberId}) async {
+    final res = await api.rpc('staff_pair_code', {'p_pin': pin, 'p_member_id': memberId});
+    return MemberPairingInfo.fromJson((res as Map).cast<String, dynamic>());
   }
 
   /// Who is inside right now, with the real time each one came in.

@@ -500,6 +500,25 @@ class Store extends ChangeNotifier {
       ? Goal.bulk
       : (g == 'maintain' ? Goal.maintain : Goal.cut);
 
+  /// Makes sure this member carries the code and secret behind their pairing
+  /// QR, fetching them from the server when the phone does not have them yet
+  /// (a member pulled from the directory arrives without the secret).
+  Future<String?> ensurePairing(Member m) async {
+    if (m.secret.isNotEmpty) return null;
+    try {
+      final info = await api.pairCode(pin: staffPin, memberId: m.id);
+      m.code = info.code.isEmpty ? m.code : info.code;
+      m.secret = info.codeSecret;
+      if (info.phone.isNotEmpty) m.phone = info.phone;
+      if (info.fullName.isNotEmpty) m.name = info.fullName;
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      lastError = e.code;
+      return e.code;
+    }
+  }
+
   Future<void> setPairing(MemberPairing p) async {
     pairing = p;
     memberMode = true;

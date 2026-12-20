@@ -359,7 +359,7 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
           itemBuilder: (_, i) {
             final m = list[i];
             return PressScale(
-              onTap: () => _memberSheet(context, m),
+              onTap: () => showMemberFileSheet(context, store, s, m),
               child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -421,319 +421,13 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
   }
 
 
-  void _memberSheet(BuildContext context, Member m) {
-    final s = widget.s;
-    final store = widget.store;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final days = m.daysLeft();
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: C.soft,
-                  child: Text(m.name.characters.first, style: const TextStyle(color: C.accent, fontWeight: FontWeight.w800, fontSize: 18)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(m.name, style: T.h2),
-                    Text('${s.member} ${m.code} · ${m.phone}', style: T.small),
-                  ]),
-                ),
-                Pill(
-                  m.active ? '${s.active} · ${s.days(days)}' : s.expired,
-                  bg: m.active ? C.soft : C.soft,
-                  fg: m.active ? C.accent : C.red,
-                ),
-              ]),
-              const SizedBox(height: 16),
-              Card3D(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                radius: 18,
-                child: Column(children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(children: [
-                      Text(s.startsOn, style: T.small),
-                      const Spacer(),
-                      Text('${m.start.day}/${m.start.month}/${m.start.year}', style: T.h2),
-                    ]),
-                  ),
-                  const Divider(height: 1, color: C.line),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(children: [
-                      Text(s.endsOn, style: T.small),
-                      const Spacer(),
-                      Text('${m.end.day}/${m.end.month}/${m.end.year}', style: T.h2),
-                    ]),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 18),
-              SectionLabel(s.renewal),
-              BigButton(
-                label: s.renewNow,
-                icon: Icons.autorenew,
-                onTap: () async {
-                  final done = await _renewSheet(context, m);
-                  if (done) setSheet(() {});
-                },
-              ),
-              const SizedBox(height: 16),
-              Row(children: [
-                Expanded(
-                  child: BigButton(
-                    label: m.insideSince == null ? s.checkIn : s.checkOut,
-                    icon: m.insideSince == null ? Icons.login : Icons.logout,
-                    ghost: true,
-                    onTap: () async {
-                      final done = await store.toggleRemote(m);
-                      if (!done) {
-                        if (m.insideSince == null) {
-                          store.checkIn(m);
-                        } else {
-                          store.checkOut(m);
-                        }
-                      }
-                      setSheet(() {});
-                    },
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              PressScale(
-                onTap: () => _cancelSheet(context, m),
-                child: Container(
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: C.soft,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: C.line),
-                  ),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const Icon(Icons.cancel_outlined, size: 18, color: C.red),
-                    const SizedBox(width: 8),
-                    Text(s.cancelPlan, style: const TextStyle(color: C.red, fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 6),
-            ]),
-          );
-        },
-      ),
-    );
-  }
-
-
-  /// Renewal as a picker with a real preview: pick a length, see the date the
-  /// plan will end, then confirm.
-  Future<bool> _renewSheet(BuildContext context, Member m) async {
-    final s = widget.s;
-    final store = widget.store;
-    int months = 3;
-    final today = DateTime.now();
-    final base = m.end.isAfter(today) ? m.end : DateTime(today.year, today.month, today.day);
-    DateTime endsFor(int mo) => DateTime(base.year, base.month + mo, base.day);
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.renewNow, style: T.h2),
-            const SizedBox(height: 2),
-            Text('${m.name} · ${m.code}', style: T.small),
-            const SizedBox(height: 16),
-            ...([1, 3, 6, 12].map((mo) {
-              final on = months == mo;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: PressScale(
-                  onTap: () => setSheet(() => months = mo),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: on ? C.accent : C.card2,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: on ? C.ink : C.line),
-                    ),
-                    child: Row(children: [
-                      Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: on ? C.accent : Colors.transparent,
-                          border: Border.all(color: on ? C.accent : C.line, width: 2),
-                        ),
-                        child: on ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(s.months(mo), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on ? Colors.white : C.ink)),
-                      if (mo == 12) ...[
-                        const SizedBox(width: 8),
-                        Pill(s.bestValue, bg: C.lime, fg: C.ink),
-                      ],
-                      const Spacer(),
-                      Text(
-                        s.until(endsFor(mo)),
-                        style: TextStyle(fontSize: 12.5, color: on ? Colors.white70 : C.muted),
-                      ),
-                    ]),
-                  ),
-                ),
-              );
-            })),
-            const SizedBox(height: 6),
-            BigButton(
-              label: s.confirmRenew(months),
-              onTap: () async {
-                final ok = await showDialog<bool>(
-                  context: ctx,
-                  builder: (d) => AlertDialog(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                    backgroundColor: C.card,
-                    title: Text(s.confirmRenewTitle(months), style: T.h2),
-                    content: Text('${m.name}\n${s.until(endsFor(months))}', style: T.body),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: C.accent),
-                        onPressed: () => Navigator.pop(d, true),
-                        child: Text(s.confirmWord),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok != true) return;
-                await store.renewRemote(m, months);
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              },
-            ),
-          ]),
-        ),
-      ),
-    );
-    return result == true;
-  }
-
-  void _cancelSheet(BuildContext context, Member m) {
-    final s = widget.s;
-    final store = widget.store;
-    final noteC = TextEditingController();
-    String? reason;
-    const reasons = <String>['travel', 'busy', 'price', 'relocated', 'injury', 'unsatisfied', 'other'];
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.cancelPlan, style: T.h2),
-            const SizedBox(height: 4),
-            Text('${m.name} · ${m.code}', style: T.small),
-            const SizedBox(height: 14),
-            Text(s.cancelReason, style: T.label),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: reasons.map((r) {
-              final on = reason == r;
-              return PressScale(
-                onTap: () => setSheet(() => reason = r),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: on ? C.accent : C.card2,
-                    borderRadius: BorderRadius.circular(100),
-                    border: Border.all(color: on ? C.ink : C.line),
-                  ),
-                  child: Text(s.cancelReasonLabel(r),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.ink)),
-                ),
-              );
-            }).toList()),
-            if (reason == 'other') ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteC,
-                decoration: InputDecoration(
-                  hintText: s.cancelNote,
-                  filled: true,
-                  fillColor: C.paper,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: BigButton(
-                label: s.cancelConfirm,
-                color: C.red,
-                onTap: reason == null
-                    ? null
-                    : () async {
-                        final sure = await showDialog<bool>(
-                          context: ctx,
-                          builder: (d) => AlertDialog(
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                            backgroundColor: C.card,
-                            title: Text(s.cancelPlan, style: T.h2),
-                            content: Text('${m.name}\n${s.cancelSure}', style: T.body),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
-                              FilledButton(
-                                style: FilledButton.styleFrom(backgroundColor: C.red),
-                                onPressed: () => Navigator.pop(d, true),
-                                child: Text(s.confirmWord),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (sure != true) return;
-                        final ok = await store.cancelRemote(m, reason!, noteC.text.trim().isEmpty ? null : noteC.text.trim());
-                        if (!ok) {
-                          store.cancelLocal(m);
-                        }
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: Text(s.cancelDone),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: C.ink,
-                          ));
-                        }
-                      },
-              ),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
 }
 
 void showAddMemberSheet(BuildContext context, Store store, S s) {
   final nameC = TextEditingController();
   final phoneC = TextEditingController();
   int months = 3;
+  String? err;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -791,7 +485,7 @@ void showPairSheet(BuildContext context, Store store, S s, Member m) {
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        child: PairCodeCard(store: store, s: s, member: m),
+        child: PairCodeSheet(store: store, s: s, member: m),
       ),
     ),
   );
@@ -809,6 +503,75 @@ Widget _pairLine(String label, String value) => Row(children: [
         ),
       ),
     ]);
+
+/// The sheet wrapper: fetches the code and secret when this phone does not have
+/// them yet (a member pulled from the directory has no secret), then shows the
+/// same card the create flow shows.
+class PairCodeSheet extends StatefulWidget {
+  final Store store;
+  final S s;
+  final Member member;
+  const PairCodeSheet({super.key, required this.store, required this.s, required this.member});
+  @override
+  State<PairCodeSheet> createState() => _PairCodeSheetState();
+}
+
+class _PairCodeSheetState extends State<PairCodeSheet> {
+  bool loading = true;
+  String? failed;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      loading = true;
+      failed = null;
+    });
+    final err = await widget.store.ensurePairing(widget.member);
+    if (!mounted) return;
+    setState(() {
+      loading = false;
+      failed = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    if (loading) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 30),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 12),
+          Text(s.pairLoading, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+        ]),
+      );
+    }
+    if (failed != null) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.wifi_off_rounded, color: C.muted, size: 30),
+        const SizedBox(height: 10),
+        Text(s.pairLoadFailed, textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 12.5, height: 1.5)),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.accent),
+            onPressed: _load,
+            child: Text(s.retryWord),
+          ),
+        ),
+      ]);
+    }
+    return PairCodeCard(store: widget.store, s: s, member: widget.member);
+  }
+}
 
 /// The pairing step at the desk. The member's own code sits on a solid white
 /// card so any phone camera reads it against a dark screen, and the only text
@@ -1241,3 +1004,328 @@ class _FeedRow extends StatelessWidget {
     );
   }
 }
+
+void showMemberFileSheet(BuildContext context, Store store, S s, Member m) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) {
+        final days = m.daysLeft();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: C.soft,
+                child: Text(m.name.characters.first, style: const TextStyle(color: C.accent, fontWeight: FontWeight.w800, fontSize: 18)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.name, style: T.h2),
+                  Text('${s.member} ${m.code} · ${m.phone}', style: T.small),
+                ]),
+              ),
+              Pill(
+                m.active ? '${s.active} · ${s.days(days)}' : s.expired,
+                bg: m.active ? C.soft : C.soft,
+                fg: m.active ? C.accent : C.red,
+              ),
+            ]),
+            const SizedBox(height: 14),
+            PressScale(
+              onTap: () => showPairSheet(context, store, s, m),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: C.card2,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: C.line),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.qr_code_2_rounded, size: 18, color: C.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      s.pairCodeAction,
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink),
+                    ),
+                  ),
+                  Icon(s.ar ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.muted),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card3D(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              radius: 18,
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(children: [
+                    Text(s.startsOn, style: T.small),
+                    const Spacer(),
+                    Text('${m.start.day}/${m.start.month}/${m.start.year}', style: T.h2),
+                  ]),
+                ),
+                const Divider(height: 1, color: C.line),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(children: [
+                    Text(s.endsOn, style: T.small),
+                    const Spacer(),
+                    Text('${m.end.day}/${m.end.month}/${m.end.year}', style: T.h2),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 18),
+            SectionLabel(s.renewal),
+            BigButton(
+              label: s.renewNow,
+              icon: Icons.autorenew,
+              onTap: () async {
+                final done = await showRenewSheet(context, store, s, m);
+                if (done) setSheet(() {});
+              },
+            ),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                child: BigButton(
+                  label: m.insideSince == null ? s.checkIn : s.checkOut,
+                  icon: m.insideSince == null ? Icons.login : Icons.logout,
+                  ghost: true,
+                  onTap: () async {
+                    final done = await store.toggleRemote(m);
+                    if (!done) {
+                      if (m.insideSince == null) {
+                        store.checkIn(m);
+                      } else {
+                        store.checkOut(m);
+                      }
+                    }
+                    setSheet(() {});
+                  },
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            PressScale(
+              onTap: () => showCancelSheet(context, store, s, m),
+              child: Container(
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: C.soft,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: C.line),
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.cancel_outlined, size: 18, color: C.red),
+                  const SizedBox(width: 8),
+                  Text(s.cancelPlan, style: const TextStyle(color: C.red, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 6),
+          ]),
+        );
+      },
+    ),
+  );
+}
+
+
+/// Renewal as a picker with a real preview: pick a length, see the date the
+/// plan will end, then confirm.
+Future<bool> showRenewSheet(BuildContext context, Store store, S s, Member m) async {
+  int months = 3;
+  final today = DateTime.now();
+  final base = m.end.isAfter(today) ? m.end : DateTime(today.year, today.month, today.day);
+  DateTime endsFor(int mo) => DateTime(base.year, base.month + mo, base.day);
+  final result = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.renewNow, style: T.h2),
+          const SizedBox(height: 2),
+          Text('${m.name} · ${m.code}', style: T.small),
+          const SizedBox(height: 16),
+          ...([1, 3, 6, 12].map((mo) {
+            final on = months == mo;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: PressScale(
+                onTap: () => setSheet(() => months = mo),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: on ? C.accent : C.card2,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: on ? C.ink : C.line),
+                  ),
+                  child: Row(children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: on ? C.accent : Colors.transparent,
+                        border: Border.all(color: on ? C.accent : C.line, width: 2),
+                      ),
+                      child: on ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Text(s.months(mo), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on ? Colors.white : C.ink)),
+                    if (mo == 12) ...[
+                      const SizedBox(width: 8),
+                      Pill(s.bestValue, bg: C.lime, fg: C.ink),
+                    ],
+                    const Spacer(),
+                    Text(
+                      s.until(endsFor(mo)),
+                      style: TextStyle(fontSize: 12.5, color: on ? Colors.white70 : C.muted),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+          })),
+          const SizedBox(height: 6),
+          BigButton(
+            label: s.confirmRenew(months),
+            onTap: () async {
+              final ok = await showDialog<bool>(
+                context: ctx,
+                builder: (d) => AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  backgroundColor: C.card,
+                  title: Text(s.confirmRenewTitle(months), style: T.h2),
+                  content: Text('${m.name}\n${s.until(endsFor(months))}', style: T.body),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: C.accent),
+                      onPressed: () => Navigator.pop(d, true),
+                      child: Text(s.confirmWord),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+              await store.renewRemote(m, months);
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            },
+          ),
+        ]),
+      ),
+    ),
+  );
+  return result == true;
+}
+
+void showCancelSheet(BuildContext context, Store store, S s, Member m) {
+  final noteC = TextEditingController();
+  String? reason;
+  const reasons = <String>['travel', 'busy', 'price', 'relocated', 'injury', 'unsatisfied', 'other'];
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.cancelPlan, style: T.h2),
+          const SizedBox(height: 4),
+          Text('${m.name} · ${m.code}', style: T.small),
+          const SizedBox(height: 14),
+          Text(s.cancelReason, style: T.label),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: reasons.map((r) {
+            final on = reason == r;
+            return PressScale(
+              onTap: () => setSheet(() => reason = r),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: on ? C.accent : C.card2,
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(color: on ? C.ink : C.line),
+                ),
+                child: Text(s.cancelReasonLabel(r),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.ink)),
+              ),
+            );
+          }).toList()),
+          if (reason == 'other') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: noteC,
+              decoration: InputDecoration(
+                hintText: s.cancelNote,
+                filled: true,
+                fillColor: C.paper,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: BigButton(
+              label: s.cancelConfirm,
+              color: C.red,
+              onTap: reason == null
+                  ? null
+                  : () async {
+                      final sure = await showDialog<bool>(
+                        context: ctx,
+                        builder: (d) => AlertDialog(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                          backgroundColor: C.card,
+                          title: Text(s.cancelPlan, style: T.h2),
+                          content: Text('${m.name}\n${s.cancelSure}', style: T.body),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
+                            FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: C.red),
+                              onPressed: () => Navigator.pop(d, true),
+                              child: Text(s.confirmWord),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (sure != true) return;
+                      final ok = await store.cancelRemote(m, reason!, noteC.text.trim().isEmpty ? null : noteC.text.trim());
+                      if (!ok) {
+                        store.cancelLocal(m);
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(s.cancelDone),
+                          behavior: SnackBarBehavior.floating,
+                          backgroundColor: C.ink,
+                        ));
+                      }
+                    },
+            ),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
