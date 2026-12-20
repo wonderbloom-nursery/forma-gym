@@ -177,7 +177,7 @@ class _StaffScanPageState extends State<StaffScanPage> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(found!.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  Text('${found!.id} · ${s.months(found!.planMonths)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
+                  Text('${found!.code} · ${s.months(found!.planMonths)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
                 ]),
               ),
               Container(
@@ -445,7 +445,7 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(m.name, style: T.h2),
-                    Text('${s.member} ${m.id} · ${m.phone}', style: T.small),
+                    Text('${s.member} ${m.code} · ${m.phone}', style: T.small),
                   ]),
                 ),
                 Pill(
@@ -556,7 +556,7 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s.renewNow, style: T.h2),
             const SizedBox(height: 2),
-            Text('${m.name} · ${m.id}', style: T.small),
+            Text('${m.name} · ${m.code}', style: T.small),
             const SizedBox(height: 16),
             ...([1, 3, 6, 12].map((mo) {
               final on = months == mo;
@@ -648,7 +648,7 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s.cancelPlan, style: T.h2),
             const SizedBox(height: 4),
-            Text('${m.name} · ${m.id}', style: T.small),
+            Text('${m.name} · ${m.code}', style: T.small),
             const SizedBox(height: 14),
             Text(s.cancelReason, style: T.label),
             const SizedBox(height: 8),
@@ -788,35 +788,114 @@ void showPairSheet(BuildContext context, Store store, S s, Member m) {
     isScrollControlled: true,
     backgroundColor: C.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(s.pairTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
-        Text(s.pairInstr, style: const TextStyle(fontSize: 12.5, color: C.muted)),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(16)),
-          child: QrImageView(
-            data: m.secret.isEmpty
-                ? 'forma-pair:${m.id}:${m.secret}'
-                : MemberPairing(code: m.id, codeSecret: m.secret).qrPayload,
-            size: 190,
-            backgroundColor: C.card2,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text('${m.name} · ${m.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.accent), onPressed: () => Navigator.of(ctx).pop(), child: Text(s.done)),
-        ),
-      ]),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: PairCodeCard(store: store, s: s, member: m),
+      ),
     ),
   );
+}
+
+/// A label and a selectable value, so the desk can copy the code or the number.
+Widget _pairLine(String label, String value) => Row(children: [
+      Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+      const SizedBox(width: 10),
+      Expanded(
+        child: SelectableText(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink, letterSpacing: 0.5),
+        ),
+      ),
+    ]);
+
+/// The pairing step at the desk. The member's own code sits on a solid white
+/// card so any phone camera reads it against a dark screen, and the only text
+/// under it is their name and their code, never the database id.
+class PairCodeCard extends StatelessWidget {
+  final Store store;
+  final S s;
+  final Member member;
+  const PairCodeCard({super.key, required this.store, required this.s, required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = member;
+    final hasSecret = m.secret.isNotEmpty;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(s.pairTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      Text(
+        s.pairInstr,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 12.5, height: 1.5, color: C.muted),
+      ),
+      const SizedBox(height: 16),
+      if (hasSecret)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+          child: QrImageView(
+            // The code the member's phone pairs with: their own code plus the
+            // secret behind their rotating code. The database id stays out.
+            data: MemberPairing(code: m.code, codeSecret: m.secret).qrPayload,
+            size: 200,
+            backgroundColor: Colors.white,
+            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Colors.black),
+            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Colors.black),
+            gapless: true,
+          ),
+        )
+      else
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+          decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.line)),
+          child: Text(s.pairNoCode, textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+        ),
+      const SizedBox(height: 14),
+      Text(
+        m.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink),
+      ),
+      const SizedBox(height: 10),
+      // The same two things the QR carries, as text the desk can read out or
+      // the member can type: nobody needs a working camera to get in.
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: C.card2,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: C.line),
+        ),
+        child: Column(children: [
+          _pairLine(s.pairCodeLabel, m.code),
+          const SizedBox(height: 8),
+          _pairLine(s.pairPhoneLabel, m.phone.isEmpty ? '—' : m.phone),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        s.pairTypeInstead,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 11.5, height: 1.45, color: C.muted),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: C.accent),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(s.done),
+        ),
+      ),
+    ]);
+  }
 }
 
 /// The reception home: the crowd ring, the three desk actions and the live

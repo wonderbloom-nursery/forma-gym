@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'data.dart';
 import 'flags.dart';
@@ -648,7 +649,7 @@ class _MemberCodePageState extends State<MemberCodePage> {
                 const SizedBox(height: 10),
                 Text(m.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                Text('${s.member} ${m.id} · ${s.months(m.planMonths)}', style: const TextStyle(color: kMuted, fontSize: 12.5)),
+                Text('${s.member} ${m.code} · ${s.months(m.planMonths)}', style: const TextStyle(color: kMuted, fontSize: 12.5)),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -1016,16 +1017,124 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 }
 
+/// One of the two ways in on the first-time screen: the camera, or a photo of
+/// the same code from the gallery.
+class PairPathCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool rtl;
+  const PairPathCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    required this.rtl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: C.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: C.accent.withOpacity(0.55)),
+        ),
+        child: Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(color: C.soft, borderRadius: BorderRadius.circular(13)),
+            alignment: Alignment.center,
+            child: Icon(icon, color: C.accent, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 2, style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: C.ink)),
+              const SizedBox(height: 2),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: C.muted)),
+            ]),
+          ),
+          Icon(rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.muted),
+        ]),
+      ),
+    );
+  }
+}
+
 class MemberAuthPage extends StatefulWidget {
   final Store store;
   final S s;
-  const MemberAuthPage({super.key, required this.store, required this.s});
+  /// Opens on the first-time tab (used by the screenshot harness).
+  final bool startFirstTime;
+  const MemberAuthPage({super.key, required this.store, required this.s, this.startFirstTime = false});
   @override
   State<MemberAuthPage> createState() => _MemberAuthPageState();
 }
 
 class _MemberAuthPageState extends State<MemberAuthPage> {
   bool activating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    activating = widget.startFirstTime;
+  }
+
+  /// The camera path: scan the code the desk shows and pair this phone.
+  void _openScanner() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => _PairScannerPage(store: widget.store, s: widget.s)),
+    );
+  }
+
+  /// Both pairing paths end here: a scanned or decoded payload pairs the phone
+  /// and lands on the member's own screens.
+  Future<void> _applyPairing(String raw) async {
+    final s = widget.s;
+    final p = MemberPairing.fromQr(raw);
+    if (p == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.pairBadImage)));
+      }
+      return;
+    }
+    await widget.store.setPairing(p);
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  /// The gallery path: pick a photo of the desk code and decode it with the
+  /// same scanner the camera uses, so a phone with a broken camera still pairs.
+  Future<void> _pickFromGallery() async {
+    final s = widget.s;
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final capture = await MobileScannerController().analyzeImage(file.path);
+      for (final b in capture?.barcodes ?? const <Barcode>[]) {
+        final raw = b.rawValue;
+        if (raw != null && MemberPairing.fromQr(raw) != null) {
+          await _applyPairing(raw);
+          return;
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.pairBadImage)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.pairPickFailed)));
+      }
+    }
+  }
+
   bool busy = false;
   String? error;
   final phoneC = TextEditingController();
@@ -1124,6 +1233,40 @@ class _MemberAuthPageState extends State<MemberAuthPage> {
             ),
             const SizedBox(height: 20),
             if (activating) ...[
+              FadeSlideIn(
+                index: 2,
+                child: PairPathCard(
+                  icon: Ic.scan,
+                  title: s.pairScanTitle,
+                  subtitle: s.pairScanSub,
+                  onTap: _openScanner,
+                  rtl: s.ar,
+                ),
+              ),
+              const SizedBox(height: 10),
+              FadeSlideIn(
+                index: 2,
+                child: PairPathCard(
+                  icon: Icons.photo_library_rounded,
+                  title: s.pairGalleryTitle,
+                  subtitle: s.pairGallerySub,
+                  onTap: _pickFromGallery,
+                  rtl: s.ar,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FadeSlideIn(
+                index: 2,
+                child: Row(children: [
+                  const Expanded(child: Divider(color: C.line, height: 1)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(s.orTypeCode, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.muted)),
+                  ),
+                  const Expanded(child: Divider(color: C.line, height: 1)),
+                ]),
+              ),
+              const SizedBox(height: 14),
               FadeSlideIn(index: 2, child: _field(s.memberCode, codeC, TextInputType.text)),
               const SizedBox(height: 12),
             ],
@@ -1622,13 +1765,13 @@ class MorePage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.badge_outlined, color: C.muted),
                   title: Text(s.member, style: T.body),
-                  trailing: Text(m?.id ?? '—', style: T.small),
+                  trailing: Text(m?.code ?? '—', style: T.small),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.info_outline, color: C.muted),
                   title: Text(s.appVersion, style: T.body),
-                  trailing: const Text('2.2.6', style: TextStyle(fontSize: 12.5, color: C.muted)),
+                  trailing: const Text('2.2.5', style: TextStyle(fontSize: 12.5, color: C.muted)),
                 ),
               ]),
             ),
