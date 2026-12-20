@@ -80,6 +80,11 @@ void main() {
         await _shot(tester, 'member_login_$tag');
       });
 
+      testWidgets('member first time $tag', (tester) async {
+        await _pump(tester, 'member_first', arabic, width);
+        await _shot(tester, 'member_first_$tag');
+      });
+
       for (final tab in ['member_home', 'member_code', 'member_me', 'member_plan', 'member_more']) {
         testWidgets('$tab $tag', (tester) async {
           await _pump(tester, tab, arabic, width);
@@ -87,7 +92,7 @@ void main() {
         });
       }
 
-      for (final tab in ['staff_home', 'staff_scan', 'staff_inside', 'staff_members']) {
+      for (final tab in ['staff_home', 'staff_pair', 'staff_scan', 'staff_inside', 'staff_members']) {
         testWidgets('$tab $tag', (tester) async {
           await _pump(tester, tab, arabic, width);
           await _shot(tester, '${tab}_$tag');

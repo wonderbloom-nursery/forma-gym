@@ -149,4 +149,47 @@ void main() {
     expect(afterOut, before);
     expect(store.feed.first.isIn, isFalse);
   }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('7 the desk QR pairs a member phone and the rotating code works', () async {
+    final store = Store();
+    expect(await store.staffPinLogin('1234'), isTrue);
+    final created = await store.api.createMember(
+      pin: '1234',
+      name: 'عضو ربط تجريبي',
+      phone: '01000000077',
+      months: 1,
+    );
+    log('created code=${created.code} id=${created.id}');
+
+    // The exact payload the desk QR carries (no database id anywhere in it).
+    final payload = MemberPairing(code: created.code, codeSecret: created.codeSecret).qrPayload;
+    expect(payload.contains(created.id), isFalse);
+    final p = MemberPairing.fromQr(payload);
+    expect(p, isNotNull);
+    expect(p!.code, created.code);
+
+    // What the member phone does after a scan or a gallery pick.
+    final phone = Store();
+    await phone.setPairing(p);
+    log('paired memberMode=${phone.memberMode} paired=${phone.paired} me=${phone.me?.name} code=${phone.me?.code}');
+    expect(phone.paired, isTrue);
+    expect(phone.memberMode, isTrue);
+    expect(phone.me?.code, created.code);
+    expect(phone.myId, created.id);
+
+    // A fresh rotating code from the secret the QR carried is accepted.
+    final snap = await RemoteApi().memberSelf(p);
+    expect(snap.member.id, created.id);
+    expect(snap.member.code, created.code);
+    log('member_self ok name=${snap.member.fullName} code=${snap.member.code} inside=${snap.occupancy.inside}/${snap.occupancy.capacity}');
+
+    // Clean up the test member so the directory stays as it was.
+    await store.api.api.rpc('staff_cancel', {
+      'p_pin': '1234',
+      'p_member_id': created.id,
+      'p_reason': 'other',
+      'p_note': 'pairing test',
+    });
+    log('test member cancelled');
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }

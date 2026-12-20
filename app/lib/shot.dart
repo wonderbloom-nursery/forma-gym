@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data.dart';
 import 'main.dart';
+import 'staff.dart';
 import 'staff_pin.dart';
 import 'remote.dart';
 import 'strings.dart';
@@ -32,6 +33,12 @@ Future<Store> preparedStore(String screen, {bool arabic = true}) async {
     store.ownerUsername = 'formagym';
     store.staffPin = '1234';
   }
+  if (screen == 'staff_pair') {
+    final m = store.members.first;
+    m.code = 'F-1042';
+    m.secret = '9f2c4e7a1b3d5f6081a2b3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d5e6f708';
+    m.name = 'أحمد سعيد';
+  }
   if (screen == 'staff_home') {
     // Representative desk data, so the screen renders the way the desk sees it.
     final today = DateTime.now();
@@ -46,7 +53,12 @@ Future<Store> preparedStore(String screen, {bool arabic = true}) async {
       Activity(memberId: '4', code: 'F-1003', name: 'كريم فتحي', direction: 'in', ts: DateTime(today.year, today.month, today.day, 17, 58)),
     ];
   }
-  if (screen.startsWith('member_') && screen != 'member_login') {
+  if (screen == 'member_first' || screen == 'member_login') {
+    store.memberMode = true;
+    store.paired = false;
+    store.ownerSignedIn = false;
+  }
+  if (screen.startsWith('member_') && screen != 'member_login' && screen != 'member_first') {
     store.memberMode = true;
     store.ownerSignedIn = false;
     store.paired = true;
@@ -85,6 +97,8 @@ class _ShotAppState extends State<ShotApp> {
         return OwnerAuthPage(store: st, s: s);
       case 'member_login':
         return MemberAuthPage(store: st, s: s);
+      case 'member_first':
+        return MemberAuthPage(store: st, s: s, startFirstTime: true);
       case 'staff_pin':
         return StaffPinPage(store: st, s: s);
       case 'member_home':
@@ -99,6 +113,8 @@ class _ShotAppState extends State<ShotApp> {
         return RootShell(store: st, s: s, initialIndex: 4);
       case 'staff_home':
         return RootShell(store: st, s: s);
+      case 'staff_pair':
+        return PairPreviewPage(store: st, s: s, member: st.members.first);
       case 'staff_scan':
         return RootShell(store: st, s: s, initialIndex: 1);
       case 'staff_inside':
@@ -128,6 +144,36 @@ class _ShotAppState extends State<ShotApp> {
       home: st == null
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _home(st, s),
+    );
+  }
+}
+
+/// The pairing sheet on its own, for review: the same card the desk sees when
+/// the sheet opens, sitting where the sheet sits.
+class PairPreviewPage extends StatelessWidget {
+  final Store store;
+  final S s;
+  final Member member;
+  const PairPreviewPage({super.key, required this.store, required this.s, required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: C.bg,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: C.card,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: PairCodeCard(store: store, s: s, member: member),
+          ),
+        ),
+      ),
     );
   }
 }

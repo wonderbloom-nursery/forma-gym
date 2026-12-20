@@ -10,6 +10,9 @@ enum Goal { cut, maintain, bulk }
 
 class Member {
   String id;
+  /// The member's own code (F-XXXX). This is what the desk sees and what the
+  /// pairing QR carries; [id] is the database key and stays internal.
+  String code;
   String name;
   String phone;
   int planMonths;
@@ -27,6 +30,7 @@ class Member {
 
   Member({
     required this.id,
+    String? code,
     required this.name,
     required this.phone,
     required this.planMonths,
@@ -41,7 +45,8 @@ class Member {
     List<DateTime>? renewals,
     this.insideSince,
     this.endOverride,
-  })  : checkIns = checkIns ?? <DateTime>[],
+  })  : code = (code == null || code.isEmpty) ? id : code,
+        checkIns = checkIns ?? <DateTime>[],
         renewals = renewals ?? <DateTime>[];
 
   DateTime get end => endOverride ?? start.add(Duration(days: planMonths * 30));
@@ -63,6 +68,7 @@ class Member {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'code': code,
         'name': name,
         'phone': phone,
         'planMonths': planMonths,
@@ -81,6 +87,7 @@ class Member {
 
   static Member fromJson(Map<String, dynamic> j) => Member(
         id: j['id'] as String,
+        code: j['code'] as String?,
         name: j['name'] as String,
         phone: j['phone'] as String,
         planMonths: j['planMonths'] as int,
@@ -280,6 +287,7 @@ class Store extends ChangeNotifier {
 
   Member _fromRemote(RemoteMember r, {String secret = ''}) => Member(
         id: r.id,
+        code: r.code,
         name: r.fullName,
         phone: r.phone ?? '',
         planMonths: r.planMonths,
@@ -302,6 +310,7 @@ class Store extends ChangeNotifier {
       final c = await api.createMember(pin: staffPin, name: name, phone: phone, months: months);
       final m = Member(
         id: c.id,
+        code: c.code,
         name: name,
         phone: phone,
         planMonths: months,
@@ -381,6 +390,7 @@ class Store extends ChangeNotifier {
         members.add(fresh);
       } else {
         existing
+          ..code = fresh.code
           ..name = fresh.name
           ..planMonths = fresh.planMonths
           ..start = fresh.start
@@ -492,6 +502,7 @@ class Store extends ChangeNotifier {
 
   Future<void> setPairing(MemberPairing p) async {
     pairing = p;
+    memberMode = true;
     await refreshMember();
   }
 
