@@ -1,0 +1,118 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:forma_gym/data.dart';
+import 'package:forma_gym/remote.dart';
+
+// End-to-end probe of every flow against the live project.
+void main() {
+  setUpAll(() {
+    HttpOverrides.global = null;
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  void log(String s) => print('E2E $s');
+
+  test('1 owner register refuses a second owner, owner sign-in works', () async {
+    final api = RemoteApi();
+    expect(await api.staffHasAccount(), isTrue);
+    log('owner account exists=true');
+
+    var refused = false;
+    try {
+      await api.staffRegister('secondowner', 'Second@2026');
+    } catch (e) {
+      refused = true;
+      log('second owner register refused: $e');
+    }
+    expect(refused, isTrue);
+
+    final acc = await api.staffLogin('formagym', 'FormaGym@2026');
+    log('owner sign-in ok username=${acc.username}');
+
+    var wrong = false;
+    try {
+      await api.staffLogin('formagym', 'wrong-password');
+    } catch (_) {
+      wrong = true;
+    }
+    log('owner wrong password refused=$wrong');
+    expect(wrong, isTrue);
+  }, timeout: const Timeout(Duration(seconds: 45)));
+
+  test('2 staff PIN 1234 opens reception, wrong PIN does not', () async {
+    final good = Store();
+    expect(await good.staffPinLogin('1234'), isTrue);
+    log('pin 1234 ok ownerSignedIn=${good.ownerSignedIn} memberMode=${good.memberMode}');
+
+    final bad = Store();
+    expect(await bad.staffPinLogin('9999'), isFalse);
+    expect(await bad.staffPinLogin('1381'), isFalse);
+    log('old pin 1381 and 9999 both refused');
+  }, timeout: const Timeout(Duration(seconds: 45)));
+
+  test('3 member sign-in, sign-out clears every session', () async {
+    final store = Store();
+    final err = await store.login('01000000001', 'Member@2026');
+    log('member sign-in err=$err memberMode=${store.memberMode} me=${store.me?.name} needsProfile=${store.needsProfile}');
+    expect(err, isNull);
+    expect(store.memberMode, isTrue);
+
+    await store.logout();
+    log('after sign-out paired=${store.paired} memberMode=${store.memberMode} ownerSignedIn=${store.ownerSignedIn}');
+    expect(store.paired, isFalse);
+    expect(store.memberMode, isFalse);
+    expect(store.ownerSignedIn, isFalse);
+  }, timeout: const Timeout(Duration(seconds: 45)));
+
+  test('4 reception creates a member, activation with the fresh code works', () async {
+    final api = RemoteApi();
+    final made = await api.createMember(pin: '1234', name: 'عضو اختبار', phone: '01000000099', months: 1);
+    log('created code=${made.code}');
+
+    final store = Store();
+    final err = await store.activate(made.code, '01000000099', 'Test@2026');
+    log('activation err=$err paired=${store.paired}');
+    expect(err, isNull);
+
+    var wrongPin = false;
+    try {
+      await api.createMember(pin: '1381', name: 'x', phone: '01000000098', months: 1);
+    } catch (_) {
+      wrongPin = true;
+    }
+    log('create with the old PIN refused=$wrongPin');
+    expect(wrongPin, isTrue);
+
+    await api.api.rpc('staff_cancel', {
+      'p_pin': '1234',
+      'p_member_id': made.id,
+      'p_reason': 'other',
+      'p_note': 'end-to-end probe cleanup',
+    });
+    log('test member cancelled');
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('5 check-in and check-out move the crowd count', () async {
+    final api = RemoteApi();
+    final dir = await api.members(search: '01000000001');
+    expect(dir.isNotEmpty, isTrue, reason: 'phone search must find the demo member');
+    final id = dir.first.id;
+    log('directory search by phone found ${dir.first.fullName}');
+
+    final before = await api.occupancy();
+    final a = await api.toggle(pin: '1234', memberId: id);
+    final after = await api.occupancy();
+    log('check-in direction=${a.direction} inside ${before.inside} -> ${after.inside}');
+    expect(a.direction, 'in');
+    expect(after.inside, before.inside + 1);
+
+    final b = await api.toggle(pin: '1234', memberId: id);
+    final back = await api.occupancy();
+    log('check-out direction=${b.direction} inside ${after.inside} -> ${back.inside}');
+    expect(b.direction, 'out');
+    expect(back.inside, before.inside);
+  }, timeout: const Timeout(Duration(seconds: 45)));
+}

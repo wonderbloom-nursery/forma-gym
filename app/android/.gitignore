@@ -1,0 +1,11 @@
+gradle-wrapper.jar
+/.gradle
+/captures/
+/gradlew
+/gradlew.bat
+/local.properties
+GeneratedPluginRegistrant.java
+
+# The demo app's signing key is committed on purpose: the GitHub Actions build
+# must sign every APK with the same key, or an update cannot install over the
+# previous version. It signs nothing else.

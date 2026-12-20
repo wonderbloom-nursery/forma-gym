@@ -1,0 +1,808 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'data.dart';
+import 'strings.dart';
+import 'main.dart' show CrowdCard, Header, fmtHour;
+import 'ui.dart';
+import 'remote.dart';
+
+class StaffScanPage extends StatefulWidget {
+  final Store store;
+  final S s;
+  const StaffScanPage({super.key, required this.store, required this.s});
+  @override
+  State<StaffScanPage> createState() => _StaffScanPageState();
+}
+
+class _StaffScanPageState extends State<StaffScanPage> {
+  final MobileScannerController controller = MobileScannerController();
+  Member? found;
+  bool busy = false;
+
+  void _onDetect(BarcodeCapture cap) {
+    if (busy || found != null) return;
+    for (final b in cap.barcodes) {
+      final raw = b.rawValue;
+      if (raw == null) continue;
+      final parts = raw.split(':');
+      if (parts.length >= 3 && parts[0] == 'forma') {
+        final id = parts[1];
+        final code = parts[2];
+        final m = widget.store.findByCode(code);
+        if (m != null && m.id == id) {
+          setState(() => found = m);
+          return;
+        }
+        setState(() => busy = true);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.s.codeWrong)));
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) setState(() => busy = false);
+        });
+      }
+    }
+  }
+
+  void _manualEntry() {
+    final s = widget.s;
+    final ctrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 16, right: 16, top: 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(s.enterCode, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctrl,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofocus: true,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 26, letterSpacing: 8, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(counterText: '', border: OutlineInputBorder()),
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onSubmitted: (v) => _submitCode(ctx, v),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () => _submitCode(ctx, ctrl.text),
+              child: Text(s.done),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+  }
+
+  void _submitCode(BuildContext ctx, String code) {
+    final m = widget.store.findByCode(code.trim());
+    if (m == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.s.codeWrong)));
+      return;
+    }
+    Navigator.pop(ctx);
+    setState(() => found = m);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final store = widget.store;
+    return Column(children: [
+      Header(store: store, s: s, title: 'Forma Gym', subtitle: s.frontDesk),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Stack(children: [
+              Positioned.fill(child: MobileScanner(controller: controller, onDetect: _onDetect)),
+              Center(
+                child: Container(
+                  width: 220,
+                  height: 220,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white70, width: 3),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  width: double.infinity,
+                  color: Colors.black45,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(s.scanHint, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: SizedBox(
+          height: 50,
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _manualEntry,
+            icon: const Icon(Icons.dialpad),
+            label: Text(s.enterCode),
+          ),
+        ),
+      ),
+      if (found != null)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(color: C.card, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: C.soft,
+                child: Text(found!.name.characters.first, style: const TextStyle(fontWeight: FontWeight.w800, color: C.accent, fontSize: 20)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(found!.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  Text('${found!.id} · ${s.months(found!.planMonths)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
+                ]),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: C.soft, borderRadius: BorderRadius.circular(20)),
+                child: Text(found!.active ? s.active : s.expired, style: const TextStyle(color: C.accent, fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: _stat(s.leftOnPlan, s.days(found!.daysLeft()))),
+              const SizedBox(width: 10),
+              Expanded(child: _stat(s.lastVisit, found!.checkIns.isEmpty ? s.neverVisited : '${found!.checkIns.last.day}/${found!.checkIns.last.month}')),
+            ]),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: C.accent),
+                onPressed: () {
+                  if (found!.insideSince == null) {
+                    store.checkIn(found!);
+                  } else {
+                    store.checkOut(found!);
+                  }
+                  setState(() => found = null);
+                },
+                child: Text(found!.insideSince == null ? s.checkIn : s.checkOut, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              ),
+            ),
+            TextButton(onPressed: () => setState(() => found = null), child: Text(s.cancelBtn)),
+          ]),
+        ),
+    ]);
+  }
+
+  Widget _stat(String a, String b) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(a, style: const TextStyle(color: C.muted, fontSize: 11.5)),
+          const SizedBox(height: 4),
+          Text(b, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+        ]),
+      );
+}
+
+class StaffInsidePage extends StatelessWidget {
+  final Store store;
+  final S s;
+  const StaffInsidePage({super.key, required this.store, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final list = store.insideNow;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        Header(store: store, s: s, title: s.insideNow, subtitle: 'Forma Gym · ${s.branch}'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: [
+            CrowdCard(store: store, s: s, dark: false),
+            const SizedBox(height: 16),
+            Row(children: [
+              Text('${s.insideNow} · ${s.memberCount(list.length)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            ]),
+            const SizedBox(height: 8),
+            if (list.isEmpty)
+              Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(s.noOneInside, style: const TextStyle(color: C.muted))))
+            else
+              Container(
+                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+                child: Column(children: [
+                  for (final m in list) ...[
+                    ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: C.soft,
+                        child: Text(m.name.characters.first, style: const TextStyle(color: C.accent, fontWeight: FontWeight.w800)),
+                      ),
+                      title: Text(
+                        m.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: C.ink),
+                      ),
+                      subtitle: Text(
+                        '${s.inFor(_elapsed(m))} · ${s.months(m.planMonths)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, color: C.muted),
+                      ),
+                      trailing: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => store.checkOut(m),
+                        child: Text(s.checkOut, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ]),
+              ),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  String _elapsed(Member m) {
+    final d = DateTime.now().difference(m.insideSince!);
+    final mm = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final hh = d.inHours.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+}
+
+class StaffMembersPage extends StatefulWidget {
+  final Store store;
+  final S s;
+  const StaffMembersPage({super.key, required this.store, required this.s});
+  @override
+  State<StaffMembersPage> createState() => _StaffMembersPageState();
+}
+
+class _StaffMembersPageState extends State<StaffMembersPage> {
+  String query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.probe().then((ok) {
+      if (ok) widget.store.pullStaff();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final store = widget.store;
+    final list = store.members.where((m) => query.isEmpty || m.name.contains(query) || m.phone.contains(query)).toList();
+    return Column(children: [
+      Header(
+        store: store,
+        s: s,
+        title: s.members,
+        trailing: Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.accent, padding: const EdgeInsets.symmetric(horizontal: 12)),
+            onPressed: () => _addSheet(context),
+            child: Text('+ ${s.newMember}', style: const TextStyle(fontSize: 12.5)),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextField(
+          decoration: InputDecoration(
+            hintText: s.searchHint,
+            prefixIcon: const Icon(Icons.search),
+            filled: true,
+            fillColor: C.card2,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          ),
+          onChanged: (v) => setState(() => query = v),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Expanded(
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          itemCount: list.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, i) {
+            final m = list[i];
+            return PressScale(
+              onTap: () => _memberSheet(context, m),
+              child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: C.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: C.line),
+                boxShadow: const [BoxShadow(color: Color(0x080E1512), blurRadius: 12, offset: Offset(0, 6))],
+              ),
+              child: Row(children: [
+                CircleAvatar(
+                  radius: 19,
+                  backgroundColor: C.soft,
+                  child: Text(m.name.characters.first, style: const TextStyle(color: C.accent, fontWeight: FontWeight.w800, fontSize: 15)),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      m.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: C.ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      m.phone,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: C.muted, fontSize: 12),
+                    ),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: m.active ? C.soft : const Color(0xFF2A1512),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: m.active ? C.accent.withOpacity(0.35) : C.red.withOpacity(0.45)),
+                  ),
+                  child: Text(
+                    (m.active && m.daysLeft() > 0) ? s.days(m.daysLeft()) : s.expired,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: m.active ? C.accent : C.red,
+                    ),
+                  ),
+                ),
+              ]),
+              ),
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+
+
+  void _memberSheet(BuildContext context, Member m) {
+    final s = widget.s;
+    final store = widget.store;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final days = m.daysLeft();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: C.soft,
+                  child: Text(m.name.characters.first, style: const TextStyle(color: C.accent, fontWeight: FontWeight.w800, fontSize: 18)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(m.name, style: T.h2),
+                    Text('${s.member} ${m.id} · ${m.phone}', style: T.small),
+                  ]),
+                ),
+                Pill(
+                  m.active ? '${s.active} · ${s.days(days)}' : s.expired,
+                  bg: m.active ? C.soft : C.soft,
+                  fg: m.active ? C.accent : C.red,
+                ),
+              ]),
+              const SizedBox(height: 16),
+              Card3D(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                radius: 18,
+                child: Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(children: [
+                      Text(s.startsOn, style: T.small),
+                      const Spacer(),
+                      Text('${m.start.day}/${m.start.month}/${m.start.year}', style: T.h2),
+                    ]),
+                  ),
+                  const Divider(height: 1, color: C.line),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(children: [
+                      Text(s.endsOn, style: T.small),
+                      const Spacer(),
+                      Text('${m.end.day}/${m.end.month}/${m.end.year}', style: T.h2),
+                    ]),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              SectionLabel(s.renewal),
+              BigButton(
+                label: s.renewNow,
+                icon: Icons.autorenew,
+                onTap: () async {
+                  final done = await _renewSheet(context, m);
+                  if (done) setSheet(() {});
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: BigButton(
+                    label: m.insideSince == null ? s.checkIn : s.checkOut,
+                    icon: m.insideSince == null ? Icons.login : Icons.logout,
+                    ghost: true,
+                    onTap: () async {
+                      final done = await store.toggleRemote(m);
+                      if (!done) {
+                        if (m.insideSince == null) {
+                          store.checkIn(m);
+                        } else {
+                          store.checkOut(m);
+                        }
+                      }
+                      setSheet(() {});
+                    },
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              PressScale(
+                onTap: () => _cancelSheet(context, m),
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: C.soft,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: C.line),
+                  ),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    const Icon(Icons.cancel_outlined, size: 18, color: C.red),
+                    const SizedBox(width: 8),
+                    Text(s.cancelPlan, style: const TextStyle(color: C.red, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 6),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+
+
+  /// Renewal as a picker with a real preview: pick a length, see the date the
+  /// plan will end, then confirm.
+  Future<bool> _renewSheet(BuildContext context, Member m) async {
+    final s = widget.s;
+    final store = widget.store;
+    int months = 3;
+    final today = DateTime.now();
+    final base = m.end.isAfter(today) ? m.end : DateTime(today.year, today.month, today.day);
+    DateTime endsFor(int mo) => DateTime(base.year, base.month + mo, base.day);
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.renewNow, style: T.h2),
+            const SizedBox(height: 2),
+            Text('${m.name} · ${m.id}', style: T.small),
+            const SizedBox(height: 16),
+            ...([1, 3, 6, 12].map((mo) {
+              final on = months == mo;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: PressScale(
+                  onTap: () => setSheet(() => months = mo),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: on ? C.accent : C.card2,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: on ? C.ink : C.line),
+                    ),
+                    child: Row(children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: on ? C.accent : Colors.transparent,
+                          border: Border.all(color: on ? C.accent : C.line, width: 2),
+                        ),
+                        child: on ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(s.months(mo), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on ? Colors.white : C.ink)),
+                      if (mo == 12) ...[
+                        const SizedBox(width: 8),
+                        Pill(s.bestValue, bg: C.lime, fg: C.ink),
+                      ],
+                      const Spacer(),
+                      Text(
+                        s.until(endsFor(mo)),
+                        style: TextStyle(fontSize: 12.5, color: on ? Colors.white70 : C.muted),
+                      ),
+                    ]),
+                  ),
+                ),
+              );
+            })),
+            const SizedBox(height: 6),
+            BigButton(
+              label: s.confirmRenew(months),
+              onTap: () async {
+                final ok = await showDialog<bool>(
+                  context: ctx,
+                  builder: (d) => AlertDialog(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    backgroundColor: C.card,
+                    title: Text(s.confirmRenewTitle(months), style: T.h2),
+                    content: Text('${m.name}\n${s.until(endsFor(months))}', style: T.body),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: C.accent),
+                        onPressed: () => Navigator.pop(d, true),
+                        child: Text(s.confirmWord),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+                await store.renewRemote(m, months);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+    return result == true;
+  }
+
+  void _cancelSheet(BuildContext context, Member m) {
+    final s = widget.s;
+    final store = widget.store;
+    final noteC = TextEditingController();
+    String? reason;
+    const reasons = <String>['travel', 'busy', 'price', 'relocated', 'injury', 'unsatisfied', 'other'];
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.cancelPlan, style: T.h2),
+            const SizedBox(height: 4),
+            Text('${m.name} · ${m.id}', style: T.small),
+            const SizedBox(height: 14),
+            Text(s.cancelReason, style: T.label),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: reasons.map((r) {
+              final on = reason == r;
+              return PressScale(
+                onTap: () => setSheet(() => reason = r),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: on ? C.accent : C.card2,
+                    borderRadius: BorderRadius.circular(100),
+                    border: Border.all(color: on ? C.ink : C.line),
+                  ),
+                  child: Text(s.cancelReasonLabel(r),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.ink)),
+                ),
+              );
+            }).toList()),
+            if (reason == 'other') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteC,
+                decoration: InputDecoration(
+                  hintText: s.cancelNote,
+                  filled: true,
+                  fillColor: C.paper,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: BigButton(
+                label: s.cancelConfirm,
+                color: C.red,
+                onTap: reason == null
+                    ? null
+                    : () async {
+                        final sure = await showDialog<bool>(
+                          context: ctx,
+                          builder: (d) => AlertDialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                            backgroundColor: C.card,
+                            title: Text(s.cancelPlan, style: T.h2),
+                            content: Text('${m.name}\n${s.cancelSure}', style: T.body),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(s.cancelBtn)),
+                              FilledButton(
+                                style: FilledButton.styleFrom(backgroundColor: C.red),
+                                onPressed: () => Navigator.pop(d, true),
+                                child: Text(s.confirmWord),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (sure != true) return;
+                        final ok = await store.cancelRemote(m, reason!, noteC.text.trim().isEmpty ? null : noteC.text.trim());
+                        if (!ok) {
+                          store.cancelLocal(m);
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(s.cancelDone),
+                            behavior: SnackBarBehavior.floating,
+                            backgroundColor: C.ink,
+                          ));
+                        }
+                      },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _addSheet(BuildContext context) {
+    final s = widget.s;
+    final store = widget.store;
+    final nameC = TextEditingController();
+    final phoneC = TextEditingController();
+    int months = 3;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 16, right: 16, top: 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.newMember, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            TextField(controller: nameC, decoration: InputDecoration(labelText: s.name, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: phoneC, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: s.mobile, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
+            const SizedBox(height: 10),
+            Row(children: [
+              Text(s.planLabel, style: const TextStyle(color: C.muted)),
+              const Spacer(),
+              DropdownButton<int>(
+                value: months,
+                items: [1, 3, 6, 12].map((m) => DropdownMenuItem(value: m, child: Text(s.months(m)))).toList(),
+                onChanged: (v) => setSheet(() => months = v ?? 3),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: C.accent),
+                onPressed: () async {
+                  if (nameC.text.trim().isEmpty) return;
+                  final remote = await store.createMemberRemote(nameC.text.trim(), phoneC.text.trim(), months);
+                  final m = remote ?? store.addMember(nameC.text.trim(), phoneC.text.trim(), months);
+                  if (!ctx.mounted) return;
+                  Navigator.of(ctx).pop();
+                  _showPair(context, m);
+                },
+                child: Text(s.createAccount, style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _showPair(BuildContext context, Member m) {
+    final s = widget.s;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(s.pairTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(s.pairInstr, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(16)),
+            child: QrImageView(
+              data: m.secret.isEmpty
+                  ? 'forma-pair:${m.id}:${m.secret}'
+                  : MemberPairing(code: m.id, codeSecret: m.secret).qrPayload,
+              size: 190,
+              backgroundColor: C.card2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('${m.name} · ${m.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.accent), onPressed: () => Navigator.of(ctx).pop(), child: Text(s.done)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
