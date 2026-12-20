@@ -101,6 +101,7 @@ class Ic {
   static const clock = Icons.schedule_rounded;
   static const fire = Icons.local_fire_department_rounded;
   static const add = Icons.add_rounded;
+  static const addPerson = Icons.person_add_alt_1_rounded;
   static const search = Icons.search_rounded;
   static const person = Icons.person_rounded;
 }

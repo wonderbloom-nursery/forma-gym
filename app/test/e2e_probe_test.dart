@@ -115,4 +115,38 @@ void main() {
     expect(b.direction, 'out');
     expect(back.inside, before.inside);
   }, timeout: const Timeout(Duration(seconds: 45)));
+
+  test('6 reception home reads the live crowd and the in/out log', () async {
+    final store = Store();
+    expect(await store.staffPinLogin('1234'), isTrue);
+    await store.pullStaff();
+    await store.pullReception();
+    log('reception online=${store.online} feed=${store.feed.length} inside=${store.insideLiveCount}/${store.capacity}');
+    expect(store.online, isTrue);
+    expect(store.feed, isNotEmpty);
+    expect(store.capacity, greaterThan(0));
+
+    final demo = store.members.firstWhere((m) => m.name.contains('تجريبي'));
+    if (demo.insideSince != null) {
+      await store.toggleRemote(demo);
+      await store.pullReception();
+    }
+    final before = store.insideLiveCount;
+    final okIn = await store.toggleRemote(demo);
+    await store.pullReception();
+    final afterIn = store.insideLiveCount;
+    final top = store.feed.first;
+    log('toggle in ok=$okIn inside $before -> $afterIn; top=${top.name} ${top.code} ${top.direction} ${top.ts}');
+    expect(afterIn, before + 1);
+    expect(top.memberId, demo.id);
+    expect(top.isIn, isTrue);
+    expect(store.findById(demo.id)!.insideSince, isNotNull);
+
+    final okOut = await store.toggleRemote(demo);
+    await store.pullReception();
+    final afterOut = store.insideLiveCount;
+    log('toggle out ok=$okOut inside $afterIn -> $afterOut; top=${store.feed.first.direction}');
+    expect(afterOut, before);
+    expect(store.feed.first.isIn, isFalse);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }

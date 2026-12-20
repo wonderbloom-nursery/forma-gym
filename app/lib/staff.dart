@@ -1,10 +1,13 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'data.dart';
 import 'strings.dart';
-import 'main.dart' show CrowdCard, Header, fmtHour;
+import 'main.dart' show CrowdCard, Header, RootShellState;
 import 'ui.dart';
 import 'remote.dart';
 
@@ -112,7 +115,18 @@ class _StaffScanPageState extends State<StaffScanPage> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: Stack(children: [
-              Positioned.fill(child: MobileScanner(controller: controller, onDetect: _onDetect)),
+              // The camera preview only exists on a phone; the screenshot
+              // harness runs on a desktop VM, where there is no camera.
+              if (Platform.isAndroid || Platform.isIOS)
+                Positioned.fill(child: MobileScanner(controller: controller, onDetect: _onDetect))
+              else
+                Positioned.fill(
+                  child: Container(
+                    color: C.card2,
+                    alignment: Alignment.center,
+                    child: const Icon(Ic.scan, size: 56, color: C.muted),
+                  ),
+                ),
               Center(
                 child: Container(
                   width: 220,
@@ -318,7 +332,7 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
           padding: const EdgeInsets.only(right: 4),
           child: FilledButton(
             style: FilledButton.styleFrom(backgroundColor: C.accent, padding: const EdgeInsets.symmetric(horizontal: 12)),
-            onPressed: () => _addSheet(context),
+            onPressed: () => showAddMemberSheet(context, store, s),
             child: Text('+ ${s.newMember}', style: const TextStyle(fontSize: 12.5)),
           ),
         ),
@@ -714,95 +728,437 @@ class _StaffMembersPageState extends State<StaffMembersPage> {
     );
   }
 
-  void _addSheet(BuildContext context) {
+}
+
+void showAddMemberSheet(BuildContext context, Store store, S s) {
+  final nameC = TextEditingController();
+  final phoneC = TextEditingController();
+  int months = 3;
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 16, right: 16, top: 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.newMember, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          TextField(controller: nameC, decoration: InputDecoration(labelText: s.name, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
+          const SizedBox(height: 10),
+          TextField(controller: phoneC, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: s.mobile, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
+          const SizedBox(height: 10),
+          Row(children: [
+            Text(s.planLabel, style: const TextStyle(color: C.muted)),
+            const Spacer(),
+            DropdownButton<int>(
+              value: months,
+              items: [1, 3, 6, 12].map((m) => DropdownMenuItem(value: m, child: Text(s.months(m)))).toList(),
+              onChanged: (v) => setSheet(() => months = v ?? 3),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () async {
+                if (nameC.text.trim().isEmpty) return;
+                final remote = await store.createMemberRemote(nameC.text.trim(), phoneC.text.trim(), months);
+                final m = remote ?? store.addMember(nameC.text.trim(), phoneC.text.trim(), months);
+                if (!ctx.mounted) return;
+                Navigator.of(ctx).pop();
+                showPairSheet(context, store, s, m);
+              },
+              child: Text(s.createAccount, style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ]),
+      ),
+    ),
+  );
+}
+
+void showPairSheet(BuildContext context, Store store, S s, Member m) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(s.pairTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Text(s.pairInstr, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(16)),
+          child: QrImageView(
+            data: m.secret.isEmpty
+                ? 'forma-pair:${m.id}:${m.secret}'
+                : MemberPairing(code: m.id, codeSecret: m.secret).qrPayload,
+            size: 190,
+            backgroundColor: C.card2,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('${m.name} · ${m.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.accent), onPressed: () => Navigator.of(ctx).pop(), child: Text(s.done)),
+        ),
+      ]),
+    ),
+  );
+}
+
+/// The reception home: the crowd ring, the three desk actions and the live
+/// check-in / check-out log. Everything on it comes from the server.
+class StaffHomePage extends StatefulWidget {
+  final Store store;
+  final S s;
+  const StaffHomePage({super.key, required this.store, required this.s});
+  @override
+  State<StaffHomePage> createState() => _StaffHomePageState();
+}
+
+class _StaffHomePageState extends State<StaffHomePage> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.pullReception();
+    // The desk leaves this screen open all day, so it refreshes itself.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => widget.store.pullReception());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = widget.s;
     final store = widget.store;
-    final nameC = TextEditingController();
-    final phoneC = TextEditingController();
-    int months = 3;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 16, right: 16, top: 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.newMember, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 12),
-            TextField(controller: nameC, decoration: InputDecoration(labelText: s.name, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
-            const SizedBox(height: 10),
-            TextField(controller: phoneC, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: s.mobile, filled: true, fillColor: C.card2, border: const OutlineInputBorder())),
-            const SizedBox(height: 10),
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final inside = store.insideLiveCount;
+        final cap = store.capacity <= 0 ? 1 : store.capacity;
+        final pct = ((inside / cap) * 100).round().clamp(0, 100);
+        final shell = context.findAncestorStateOfType<RootShellState>();
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            Header(store: store, s: s, title: s.greetTeam, subtitle: s.receptionBoard),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(children: [
+                ReceptionCrowdCard(inside: inside, capacity: store.capacity, pct: pct, s: s),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: DeskTile(
+                      icon: Ic.scan,
+                      label: s.tileScan,
+                      highlighted: true,
+                      onTap: () => shell?.goTo(1),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DeskTile(
+                      icon: Ic.members,
+                      label: s.tileMembers,
+                      onTap: () => shell?.goTo(3),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DeskTile(
+                      icon: Ic.addPerson,
+                      label: s.tileAdd,
+                      onTap: () => showAddMemberSheet(context, store, s),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                ReceptionFeedCard(store: store, s: s),
+              ]),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Ring on one side, the two numbers on the other: "نسبة الزحمة الآن",
+/// "34 / 50" and "عضو داخل النادي".
+class ReceptionCrowdCard extends StatelessWidget {
+  final int inside;
+  final int capacity;
+  final int pct;
+  final S s;
+  const ReceptionCrowdCard({
+    super.key,
+    required this.inside,
+    required this.capacity,
+    required this.pct,
+    required this.s,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: BoxDecoration(
+        color: C.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: C.line),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text(s.planLabel, style: const TextStyle(color: C.muted)),
-              const Spacer(),
-              DropdownButton<int>(
-                value: months,
-                items: [1, 3, 6, 12].map((m) => DropdownMenuItem(value: m, child: Text(s.months(m)))).toList(),
-                onChanged: (v) => setSheet(() => months = v ?? 3),
+              const Icon(Icons.groups_rounded, size: 14, color: C.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  s.crowdNow,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
             ]),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: C.accent),
-                onPressed: () async {
-                  if (nameC.text.trim().isEmpty) return;
-                  final remote = await store.createMemberRemote(nameC.text.trim(), phoneC.text.trim(), months);
-                  final m = remote ?? store.addMember(nameC.text.trim(), phoneC.text.trim(), months);
-                  if (!ctx.mounted) return;
-                  Navigator.of(ctx).pop();
-                  _showPair(context, m);
-                },
-                child: Text(s.createAccount, style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '$inside',
+                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, height: 1, letterSpacing: -1, color: C.ink),
+                  ),
+                  Text(
+                    ' / $capacity',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.muted),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
+            Text(
+              s.insideClub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: C.muted, fontSize: 11.5),
+            ),
           ]),
+        ),
+        const SizedBox(width: 12),
+        GaugeRing(
+          percent: pct / 100,
+          size: 96,
+          stroke: 11,
+          track: const Color(0x1FFFFFFF),
+          center: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('$pct', style: const TextStyle(color: C.ink, fontSize: 24, fontWeight: FontWeight.w900, height: 1, letterSpacing: -1)),
+                const Text('%', style: TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// One of the three desk actions. The highlighted one is the scanner.
+class DeskTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool highlighted;
+  final VoidCallback? onTap;
+  const DeskTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.highlighted = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      onTap: onTap,
+      radius: BorderRadius.circular(18),
+      child: Container(
+        height: 92,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+        decoration: BoxDecoration(
+          color: highlighted ? C.accent : C.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: highlighted ? C.accent : C.line),
+          boxShadow: highlighted
+              ? [BoxShadow(color: C.accent.withOpacity(0.32), blurRadius: 18, offset: const Offset(0, 8))]
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24, color: highlighted ? Colors.white : C.ink2),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+                color: highlighted ? Colors.white : C.ink2,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
 
-  void _showPair(BuildContext context, Member m) {
-    final s = widget.s;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(s.pairTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Text(s.pairInstr, style: const TextStyle(fontSize: 12.5, color: C.muted)),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(16)),
-            child: QrImageView(
-              data: m.secret.isEmpty
-                  ? 'forma-pair:${m.id}:${m.secret}'
-                  : MemberPairing(code: m.id, codeSecret: m.secret).qrPayload,
-              size: 190,
-              backgroundColor: C.card2,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text('${m.name} · ${m.id}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.accent), onPressed: () => Navigator.of(ctx).pop(), child: Text(s.done)),
-          ),
-        ]),
+/// The live log under the tiles: who just came in and who just left.
+class ReceptionFeedCard extends StatelessWidget {
+  final Store store;
+  final S s;
+  const ReceptionFeedCard({super.key, required this.store, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = store.feed;
+    return Container(
+      decoration: BoxDecoration(
+        color: C.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: C.line),
       ),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(children: [
+            Pill(s.live, bg: C.mint, fg: C.greenDeep),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                const Icon(Ic.clock, size: 14, color: C.muted),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    s.inOutLog,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.ink2),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+        const Divider(height: 1, color: C.line),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 22),
+            child: Text(s.feedEmpty, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+          )
+        else
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: C.line, indent: 12, endIndent: 12),
+            _FeedRow(a: rows[i], s: s),
+          ],
+      ]),
+    );
+  }
+}
+
+class _FeedRow extends StatelessWidget {
+  final Activity a;
+  final S s;
+  const _FeedRow({required this.a, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final inNow = a.isIn;
+    final tint = inNow ? C.green : C.accent;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 15,
+          backgroundColor: C.card2,
+          child: Text(
+            a.name.isEmpty ? '?' : a.name.characters.first,
+            style: const TextStyle(color: C.ink2, fontSize: 12.5, fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              a.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w700, color: C.ink),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              a.code,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, height: 1.2, color: C.muted),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Text(s.clock(a.ts), style: const TextStyle(fontSize: 11.5, color: C.muted)),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: BoxDecoration(
+            color: inNow ? C.mint : C.soft,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: tint.withOpacity(0.35)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(inNow ? Ic.login : Ic.logout, size: 12, color: tint),
+            const SizedBox(height: 2),
+            Text(
+              inNow ? s.inShort : s.outShort,
+              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: tint),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 }

@@ -240,6 +240,44 @@ class ToggleResult {
       );
 }
 
+/// One line of the reception log: a member's check-in or check-out.
+class Activity {
+  final String memberId;
+  final String code;
+  final String name;
+  final String direction; // in | out
+  final DateTime ts;
+  const Activity({
+    required this.memberId,
+    required this.code,
+    required this.name,
+    required this.direction,
+    required this.ts,
+  });
+
+  bool get isIn => direction == 'in';
+
+  factory Activity.fromJson(Map<String, dynamic> j) => Activity(
+        memberId: j['member_id'] as String? ?? '',
+        code: j['code'] as String? ?? '',
+        name: j['full_name'] as String? ?? '',
+        direction: j['direction'] as String? ?? 'in',
+        ts: DateTime.tryParse('${j['ts']}')?.toLocal() ?? DateTime.now(),
+      );
+}
+
+/// A member who is inside right now, and the time they came in.
+class OpenSession {
+  final String memberId;
+  final DateTime startedAt;
+  const OpenSession({required this.memberId, required this.startedAt});
+
+  factory OpenSession.fromJson(Map<String, dynamic> j) => OpenSession(
+        memberId: j['member_id'] as String? ?? '',
+        startedAt: DateTime.tryParse('${j['started_at']}')?.toLocal() ?? DateTime.now(),
+      );
+}
+
 class VerifyResult {
   final bool ok;
   final String? memberId;
@@ -415,6 +453,22 @@ class RemoteApi {
   Future<ToggleResult> toggle({required String pin, required String memberId}) async {
     final res = await api.rpc('staff_toggle', {'p_pin': pin, 'p_member_id': memberId});
     return ToggleResult.fromJson((res as Map).cast<String, dynamic>());
+  }
+
+  /// The live in/out log at reception, newest first.
+  Future<List<Activity>> receptionFeed({int limit = 24}) async {
+    final rows = await api.view(
+      'reception_feed',
+      columns: 'member_id,code,full_name,direction,ts',
+      query: {'order': 'ts.desc', 'limit': '$limit'},
+    );
+    return rows.map(Activity.fromJson).toList();
+  }
+
+  /// Who is inside right now, with the real time each one came in.
+  Future<List<OpenSession>> receptionInside() async {
+    final rows = await api.view('reception_inside', columns: 'member_id,started_at');
+    return rows.map(OpenSession.fromJson).toList();
   }
 
   Future<VerifyResult> verifyCode({required String code, required String otp}) async {

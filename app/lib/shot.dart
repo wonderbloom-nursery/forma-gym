@@ -30,7 +30,21 @@ Future<Store> preparedStore(String screen, {bool arabic = true}) async {
     store.memberMode = false;
     store.ownerSignedIn = true;
     store.ownerUsername = 'formagym';
-    store.staffPin = '1381';
+    store.staffPin = '1234';
+  }
+  if (screen == 'staff_home') {
+    // Representative desk data, so the screen renders the way the desk sees it.
+    final today = DateTime.now();
+    store.preview = true;
+    store.online = true;
+    store.capacity = 50;
+    store.insideLive = 34;
+    store.feed = [
+      Activity(memberId: '1', code: 'F-1042', name: 'أحمد سعيد', direction: 'out', ts: DateTime(today.year, today.month, today.day, 18, 28)),
+      Activity(memberId: '2', code: 'F-1187', name: 'مصطفى علي', direction: 'in', ts: DateTime(today.year, today.month, today.day, 18, 24)),
+      Activity(memberId: '3', code: 'F-1065', name: 'يوسف محمد', direction: 'in', ts: DateTime(today.year, today.month, today.day, 18, 21)),
+      Activity(memberId: '4', code: 'F-1003', name: 'كريم فتحي', direction: 'in', ts: DateTime(today.year, today.month, today.day, 17, 58)),
+    ];
   }
   if (screen.startsWith('member_') && screen != 'member_login') {
     store.memberMode = true;
@@ -83,12 +97,14 @@ class _ShotAppState extends State<ShotApp> {
         return RootShell(store: st, s: s, initialIndex: 3);
       case 'member_more':
         return RootShell(store: st, s: s, initialIndex: 4);
-      case 'staff_scan':
+      case 'staff_home':
         return RootShell(store: st, s: s);
-      case 'staff_inside':
+      case 'staff_scan':
         return RootShell(store: st, s: s, initialIndex: 1);
-      case 'staff_members':
+      case 'staff_inside':
         return RootShell(store: st, s: s, initialIndex: 2);
+      case 'staff_members':
+        return RootShell(store: st, s: s, initialIndex: 3);
       default:
         return StartPage(store: st, s: s);
     }

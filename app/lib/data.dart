@@ -116,6 +116,46 @@ class Store extends ChangeNotifier {
   List<Member> members = [];
   bool loaded = false;
 
+  // ---- reception home: the live crowd and the in/out log ----
+  /// How many members the server says are inside right now.
+  int insideLive = 0;
+  /// The newest check-in and check-out lines, straight from the server.
+  List<Activity> feed = [];
+  /// Screenshot harness only (lib/shot.dart): render the screen with the data
+  /// already loaded instead of waiting on the network.
+  bool preview = false;
+
+  /// One pull behind the reception home: the crowd count, the in/out log, and
+  /// the real time each member inside came in (so the desk sees actual times
+  /// instead of "now").
+  Future<void> pullReception() async {
+    if (preview) return;
+    try {
+      final occ = await api.occupancy();
+      capacity = occ.capacity;
+      insideLive = occ.inside;
+      feed = await api.receptionFeed();
+      final open = await api.receptionInside();
+      for (final m in members) {
+        m.insideSince = null;
+      }
+      for (final o in open) {
+        final m = findById(o.memberId);
+        if (m != null) m.insideSince = o.startedAt;
+      }
+      online = true;
+      lastError = null;
+    } on ApiException catch (e) {
+      online = false;
+      lastError = e.code;
+    }
+    notifyListeners();
+  }
+
+  /// The crowd figure the home ring shows: the server's count while online,
+  /// the phone's own list when there is no connection.
+  int get insideLiveCount => online ? insideLive : insideNow.length;
+
   // ---- live backend (Supabase) ----
   final RemoteApi api = RemoteApi();
   bool online = false;
@@ -236,6 +276,7 @@ class Store extends ChangeNotifier {
     syncing = false;
     notifyListeners();
   }
+
 
   Member _fromRemote(RemoteMember r, {String secret = ''}) => Member(
         id: r.id,

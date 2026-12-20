@@ -10,7 +10,7 @@ class S {
   String get myCode => t('كودي', 'My code');
   String get plan => t('اشتراكي', 'Plan');
   String get me => t('بياناتي', 'Me');
-  String get scan => t('سكان', 'Scan');
+  String get scan => t('الماسح', 'Scanner');
   String get inside => t('جوه الجيم', 'Inside');
   String get members => t('الأعضاء', 'Members');
   String get gymNow => t('الجيم دلوقتي', 'The gym right now');
@@ -201,6 +201,30 @@ class S {
   String get passwordMismatch => t('كلمة السر وتأكيدها مش زي بعض.', 'The two passwords do not match.');
   String get memberSignInTitle => t('دخول العضو', 'Member sign-in');
   String get signedInAs => t('داخل باسم', 'Signed in as');
+
+  // ---- reception home (the desk's landing screen) ----
+  String get greetTeam => t('مرحباً، فريق العمل', 'Welcome, team');
+  String get receptionBoard => t('لوحة إدارة النادي', 'Club management board');
+  String get crowdNow => t('نسبة الزحمة الآن', 'Crowd right now');
+  String get insideClub => t('عضو داخل النادي', 'members inside the club');
+  String get tileScan => t('ماسح الكود', 'Code scanner');
+  String get tileMembers => t('إدارة الأعضاء', 'Manage members');
+  String get tileAdd => t('إضافة عضو', 'Add member');
+  String get inOutLog => t('حالة الدخول والخروج', 'Check-in and check-out');
+  String get inShort => t('دخول', 'In');
+  String get outShort => t('خروج', 'Out');
+  String get feedEmpty => t('مفيش حركة لسه', 'No movement yet');
+  String get refreshNow => t('تحديث', 'Refresh');
+
+  /// Desk clock as the list shows it: 06:28 م / 06:28 PM.
+  String clock(DateTime d) {
+    final h24 = d.hour;
+    final hh = (h24 % 12 == 0 ? 12 : h24 % 12).toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    final mark = h24 >= 12 ? t('م', 'PM') : t('ص', 'AM');
+    // isolate the digits so Arabic right-to-left text keeps the time together
+    return ar ? '$mark \u2066$hh:$mm\u2069' : '$hh:$mm $mark';
+  }
 
   String ownerError(String code) {
     switch (code) {

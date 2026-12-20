@@ -86,11 +86,14 @@ class RootShell extends StatefulWidget {
 
 class RootShellState extends State<RootShell> {
   int index = 0;
+  /// Tabs that have been opened at least once (see the staff branch of build).
+  final Set<int> _opened = <int>{};
 
   @override
   void initState() {
     super.initState();
     index = widget.initialIndex;
+    _opened.add(index);
   }
   int _lastIndex = 0;
   void goTo(int i) => setState(() {
@@ -120,20 +123,32 @@ class RootShellState extends State<RootShell> {
 
     final onMember = store.memberMode && store.paired && store.me != null;
     if (store.ownerSignedIn && !onMember) {
-      final idx = index.clamp(0, 3);
+      final idx = index.clamp(0, 4);
+      final pages = <Widget>[
+        StaffHomePage(store: store, s: s),
+        StaffScanPage(store: store, s: s),
+        StaffInsidePage(store: store, s: s),
+        StaffMembersPage(store: store, s: s),
+        MorePage(store: store, s: s),
+      ];
+      // A tab is built the first time it is opened, so the camera only starts
+      // when the desk actually goes to the scanner.
+      _opened.add(idx);
       return Scaffold(
         body: SafeArea(
-          child: IndexedStack(index: idx, children: [
-            StaffScanPage(store: store, s: s),
-            StaffInsidePage(store: store, s: s),
-            StaffMembersPage(store: store, s: s),
-            MorePage(store: store, s: s),
-          ]),
+          child: IndexedStack(
+            index: idx,
+            children: [
+              for (var i = 0; i < pages.length; i++)
+                _opened.contains(i) ? pages[i] : const SizedBox.shrink(),
+            ],
+          ),
         ),
         bottomNavigationBar: FormaNavBar(
           index: idx,
           onTap: (i) => setState(() => index = i),
           tabs: [
+            FormaTab(Ic.home, s.home),
             FormaTab(Ic.scan, s.scan),
             FormaTab(Ic.inside, s.inside),
             FormaTab(Ic.members, s.members),
@@ -1613,7 +1628,7 @@ class MorePage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.info_outline, color: C.muted),
                   title: Text(s.appVersion, style: T.body),
-                  trailing: Text('2.2.5', style: T.small),
+                  trailing: const Text('2.2.5', style: TextStyle(fontSize: 12.5, color: C.muted)),
                 ),
               ]),
             ),

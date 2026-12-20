@@ -87,7 +87,7 @@ void main() {
         });
       }
 
-      for (final tab in ['staff_scan', 'staff_inside', 'staff_members']) {
+      for (final tab in ['staff_home', 'staff_scan', 'staff_inside', 'staff_members']) {
         testWidgets('$tab $tag', (tester) async {
           await _pump(tester, tab, arabic, width);
           await _shot(tester, '${tab}_$tag');
