@@ -1080,6 +1080,9 @@ class MemberAuthPage extends StatefulWidget {
 
 class _MemberAuthPageState extends State<MemberAuthPage> {
   bool activating = false;
+  String? codeErr;
+  String? phoneErr;
+  String? passErr;
 
   @override
   void initState() {
@@ -1153,24 +1156,78 @@ class _MemberAuthPageState extends State<MemberAuthPage> {
     final s = widget.s;
     final store = widget.store;
     final phone = phoneC.text.trim();
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
     final pass = passC.text;
-    if (phone.isEmpty || pass.length < 6) {
-      setState(() => error = s.authFill);
+
+    // Every field says what is wrong with it, in its own line.
+    String? ce;
+    String? pe;
+    String? pw;
+    if (activating && codeC.text.trim().isEmpty) ce = s.errCodeEmpty;
+    if (phone.isEmpty) {
+      pe = s.errPhoneEmpty;
+    } else if (!RegExp(r'^01[0125]\d{8}$').hasMatch(digits)) {
+      pe = s.errPhoneFormat;
+    }
+    if (pass.isEmpty) {
+      pw = s.errPassEmpty;
+    } else if (pass.length < 6) {
+      pw = s.errPassShort;
+    }
+    if (ce != null || pe != null || pw != null) {
+      setState(() {
+        codeErr = ce;
+        phoneErr = pe;
+        passErr = pw;
+        error = null;
+      });
       return;
     }
+
     setState(() {
       busy = true;
       error = null;
+      codeErr = null;
+      phoneErr = null;
+      passErr = null;
     });
     final err = activating
         ? await store.activate(codeC.text.trim(), phone, pass)
         : await store.login(phone, pass);
     if (!mounted) return;
+    if (err == null) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return;
+    }
     setState(() {
       busy = false;
-      error = err == null ? null : s.authError(err);
+      switch (err) {
+        case 'not_found':
+          if (activating) {
+            codeErr = s.errCodeNotFound;
+          } else {
+            phoneErr = s.errNoAccount;
+          }
+          break;
+        case 'phone_mismatch':
+          phoneErr = s.errPhoneMismatch;
+          break;
+        case 'weak_password':
+          passErr = s.errPassShort;
+          break;
+        case 'already_activated':
+          codeErr = s.errAlreadyActivated;
+          break;
+        case 'bad_password':
+          passErr = s.errBadCreds;
+          break;
+        case 'network':
+          error = s.errNetwork;
+          break;
+        default:
+          error = s.authError(err);
+      }
     });
-    if (err == null) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   @override
@@ -1267,14 +1324,14 @@ class _MemberAuthPageState extends State<MemberAuthPage> {
                 ]),
               ),
               const SizedBox(height: 14),
-              FadeSlideIn(index: 2, child: _field(s.memberCode, codeC, TextInputType.text)),
-              const SizedBox(height: 12),
+              FadeSlideIn(index: 2, child: _field(s.memberCode, codeC, TextInputType.text, error: codeErr)),
+              const SizedBox(height: 18),
             ],
-            FadeSlideIn(index: 3, child: _field(s.mobile, phoneC, TextInputType.phone)),
-            const SizedBox(height: 12),
-            FadeSlideIn(index: 4, child: _field(s.password, passC, TextInputType.text, secret: true)),
+            FadeSlideIn(index: 3, child: _field(s.mobile, phoneC, TextInputType.phone, error: phoneErr)),
+            const SizedBox(height: 18),
+            FadeSlideIn(index: 4, child: _field(s.password, passC, TextInputType.text, secret: true, error: passErr)),
             if (error != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
               Text(error!, style: const TextStyle(color: C.red, fontSize: 13, fontWeight: FontWeight.w600)),
             ],
             const SizedBox(height: 22),
@@ -1321,18 +1378,31 @@ class _MemberAuthPageState extends State<MemberAuthPage> {
         ),
       );
 
-  Widget _field(String label, TextEditingController c, TextInputType kb, {bool secret = false}) => TextField(
-        controller: c,
-        obscureText: secret,
-        keyboardType: kb,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: C.card2,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        ),
+  Widget _field(String label, TextEditingController c, TextInputType kb, {bool secret = false, String? error}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: c,
+            obscureText: secret,
+            keyboardType: kb,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+              labelText: label,
+              filled: true,
+              fillColor: C.card2,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+              enabledBorder: error == null
+                  ? null
+                  : OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: C.red, width: 1.2)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+              child: Text(error, style: const TextStyle(color: C.red, fontSize: 12, height: 1.35, fontWeight: FontWeight.w600)),
+            ),
+        ],
       );
 }
 
@@ -1569,6 +1639,9 @@ class _OwnerAuthPageState extends State<OwnerAuthPage> {
   final confirmC = TextEditingController();
   bool busy = false;
   String? error;
+  String? userErr;
+  String? passErr;
+  String? confirmErr;
   late bool register;
 
   @override
@@ -1591,34 +1664,61 @@ class _OwnerAuthPageState extends State<OwnerAuthPage> {
     final store = widget.store;
     final user = userC.text.trim();
     final pass = passC.text;
-    if (register) {
-      if (user.length < 3) {
-        setState(() => error = s.ownerError('bad_username'));
-        return;
-      }
-      if (pass.length < 6) {
-        setState(() => error = s.ownerError('weak_password'));
-        return;
-      }
-      if (pass != confirmC.text) {
-        setState(() => error = s.passwordMismatch);
-        return;
-      }
-    } else if (user.isEmpty || pass.isEmpty) {
-      setState(() => error = s.authFill);
+    String? ue;
+    String? pw;
+    String? cf;
+    if (user.isEmpty) {
+      ue = s.errUserEmpty;
+    } else if (register && user.length < 3) {
+      ue = s.errUserShort;
+    }
+    if (pass.isEmpty) {
+      pw = s.errPassEmpty;
+    } else if (register && pass.length < 6) {
+      pw = s.errPassShort;
+    }
+    if (register && pass != confirmC.text) cf = s.errConfirm;
+    if (ue != null || pw != null || cf != null) {
+      setState(() {
+        userErr = ue;
+        passErr = pw;
+        confirmErr = cf;
+        error = null;
+      });
       return;
     }
     setState(() {
       busy = true;
       error = null;
+      userErr = null;
+      passErr = null;
+      confirmErr = null;
     });
     final err = register ? await store.ownerRegister(user, pass) : await store.ownerLogin(user, pass);
     if (!mounted) return;
     setState(() => busy = false);
     if (err != null) {
       setState(() {
-        error = s.ownerError(err);
-        if (err == 'already_registered') register = false;
+        switch (err) {
+          case 'already_registered':
+            error = s.errAlreadyRegistered;
+            register = false;
+            break;
+          case 'bad_username':
+            userErr = s.errUserShort;
+            break;
+          case 'weak_password':
+            passErr = s.errPassShort;
+            break;
+          case 'bad_credentials':
+            passErr = s.errBadCreds;
+            break;
+          case 'network':
+            error = s.errNetwork;
+            break;
+          default:
+            error = s.ownerError(err);
+        }
       });
       return;
     }
@@ -1667,12 +1767,12 @@ class _OwnerAuthPageState extends State<OwnerAuthPage> {
               ]),
             ),
             const SizedBox(height: 24),
-            FadeSlideIn(index: 1, child: _field(s.username, userC, TextInputType.text)),
-            const SizedBox(height: 12),
-            FadeSlideIn(index: 2, child: _field(s.password, passC, TextInputType.text, secret: true)),
+            FadeSlideIn(index: 1, child: _field(s.username, userC, TextInputType.text, error: userErr)),
+            const SizedBox(height: 18),
+            FadeSlideIn(index: 2, child: _field(s.password, passC, TextInputType.text, secret: true, error: passErr)),
             if (register) ...[
-              const SizedBox(height: 12),
-              FadeSlideIn(index: 3, child: _field(s.confirmPassword, confirmC, TextInputType.text, secret: true)),
+              const SizedBox(height: 18),
+              FadeSlideIn(index: 3, child: _field(s.confirmPassword, confirmC, TextInputType.text, secret: true, error: confirmErr)),
             ],
             if (error != null) ...[
               const SizedBox(height: 14),
@@ -1710,19 +1810,31 @@ class _OwnerAuthPageState extends State<OwnerAuthPage> {
     );
   }
 
-  Widget _field(String label, TextEditingController c, TextInputType kb, {bool secret = false}) => TextField(
-        controller: c,
-        obscureText: secret,
-        keyboardType: kb,
-        textInputAction: TextInputAction.next,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: C.card2,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        ),
+  Widget _field(String label, TextEditingController c, TextInputType kb, {bool secret = false, String? error}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: c,
+            obscureText: secret,
+            keyboardType: kb,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+              labelText: label,
+              filled: true,
+              fillColor: C.card2,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+              enabledBorder: error == null
+                  ? null
+                  : OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: C.red, width: 1.2)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+              child: Text(error, style: const TextStyle(color: C.red, fontSize: 12, height: 1.35, fontWeight: FontWeight.w600)),
+            ),
+        ],
       );
 }
 

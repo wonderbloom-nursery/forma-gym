@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:forma_gym/shot.dart';
+import 'package:forma_gym/ui.dart';
 
 
 Future<void> _loadFonts() async {
@@ -92,7 +93,7 @@ void main() {
         });
       }
 
-      for (final tab in ['staff_home', 'staff_pair', 'staff_scan', 'staff_inside', 'staff_members']) {
+      for (final tab in ['staff_home', 'staff_pair', 'staff_member_file', 'staff_scan', 'staff_inside', 'staff_members']) {
         testWidgets('$tab $tag', (tester) async {
           await _pump(tester, tab, arabic, width);
           await _shot(tester, '${tab}_$tag');
@@ -100,6 +101,46 @@ void main() {
       }
     }
   }
+
+  // Error states, driven through the real form so what is rendered is what a
+  // person actually sees after a bad submit.
+  testWidgets('member first time errors 360_ar', (tester) async {
+    await _pump(tester, 'member_first', true, 360);
+    await tester.enterText(find.byType(TextField).at(1), '123');
+    await tester.enterText(find.byType(TextField).at(2), '12');
+    await tester.ensureVisible(find.byType(BigButton).last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byType(BigButton).last);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    await _shot(tester, 'member_first_errors_360_ar');
+  });
+
+  testWidgets('owner register errors 360_ar', (tester) async {
+    await _pump(tester, 'owner_register', true, 360);
+    await tester.enterText(find.byType(TextField).at(0), 'ab');
+    await tester.enterText(find.byType(TextField).at(1), '123');
+    await tester.enterText(find.byType(TextField).at(2), '456');
+    await tester.ensureVisible(find.byType(BigButton).last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byType(BigButton).last);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    await _shot(tester, 'owner_register_errors_360_ar');
+  });
+
+  testWidgets('owner sign-in errors 360_en', (tester) async {
+    await _pump(tester, 'owner_login', false, 360);
+    await tester.ensureVisible(find.byType(BigButton).last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byType(BigButton).last);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    await _shot(tester, 'owner_login_errors_360_en');
+  });
 }
 
 Future<void> _pump(WidgetTester tester, String screen, bool arabic, double width) async {

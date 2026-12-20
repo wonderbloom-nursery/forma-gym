@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:forma_gym/api.dart';
 import 'package:forma_gym/data.dart';
 import 'package:forma_gym/remote.dart';
 
@@ -14,6 +15,13 @@ void main() {
   });
 
   void log(String s) => print('E2E $s');
+
+  /// A mobile nobody has used yet, so repeated runs do not collide with the
+  /// duplicate-phone rule.
+  String freshPhone() {
+    final n = DateTime.now().microsecondsSinceEpoch % 100000000;
+    return '010${n.toString().padLeft(8, '0')}';
+  }
 
   test('1 owner register refuses a second owner, owner sign-in works', () async {
     final api = RemoteApi();
@@ -69,11 +77,12 @@ void main() {
 
   test('4 reception creates a member, activation with the fresh code works', () async {
     final api = RemoteApi();
-    final made = await api.createMember(pin: '1234', name: 'عضو اختبار', phone: '01000000099', months: 1);
+    final phone = freshPhone();
+    final made = await api.createMember(pin: '1234', name: 'عضو اختبار', phone: phone, months: 1);
     log('created code=${made.code}');
 
     final store = Store();
-    final err = await store.activate(made.code, '01000000099', 'Test@2026');
+    final err = await store.activate(made.code, phone, 'Test@2026');
     log('activation err=$err paired=${store.paired}');
     expect(err, isNull);
 
@@ -156,7 +165,7 @@ void main() {
     final created = await store.api.createMember(
       pin: '1234',
       name: 'عضو ربط تجريبي',
-      phone: '01000000077',
+      phone: freshPhone(),
       months: 1,
     );
     log('created code=${created.code} id=${created.id}');
@@ -191,5 +200,40 @@ void main() {
       'p_note': 'pairing test',
     });
     log('test member cancelled');
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('8 the mobile rule holds on the server: bad, duplicate, clean', () async {
+    final store = Store();
+    expect(await store.staffPinLogin('1234'), isTrue);
+
+    var bad = '';
+    try {
+      await store.api.createMember(pin: '1234', name: 'تست رقم غلط', phone: '12345', months: 1);
+    } on ApiException catch (e) {
+      bad = e.code;
+    }
+    log('bad number refused: $bad');
+    expect(bad, 'bad_phone');
+
+    final demo = (await store.api.members(search: 'عضو تجريبي')).first;
+    var dup = '';
+    try {
+      await store.api.createMember(pin: '1234', name: 'تست مكرر', phone: demo.phone ?? '', months: 1);
+    } on ApiException catch (e) {
+      dup = e.code;
+    }
+    log('duplicate number refused: $dup (phone ${demo.phone})');
+    expect(dup, 'phone_taken');
+
+    final created = await store.api.createMember(pin: '1234', name: 'عضو رقم نضيف', phone: freshPhone(), months: 1);
+    log('clean number accepted: ${created.code}');
+    expect(created.code, isNotEmpty);
+    await store.api.api.rpc('staff_cancel', {
+      'p_pin': '1234',
+      'p_member_id': created.id,
+      'p_reason': 'other',
+      'p_note': 'phone rule test',
+    });
+    log('clean test member cancelled');
   }, timeout: const Timeout(Duration(seconds: 60)));
 }

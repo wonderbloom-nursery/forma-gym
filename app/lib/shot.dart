@@ -33,6 +33,14 @@ Future<Store> preparedStore(String screen, {bool arabic = true}) async {
     store.ownerUsername = 'formagym';
     store.staffPin = '1234';
   }
+  if (screen == 'staff_member_file') {
+    final m = store.members.first;
+    m.code = 'F-1042';
+    m.phone = '01563402589';
+    m.name = 'أحمد سعيد';
+    m.planMonths = 3;
+    m.insideSince = null;
+  }
   if (screen == 'staff_pair') {
     final m = store.members.first;
     m.code = 'F-1042';
@@ -115,6 +123,8 @@ class _ShotAppState extends State<ShotApp> {
         return RootShell(store: st, s: s);
       case 'staff_pair':
         return PairPreviewPage(store: st, s: s, member: st.members.first);
+      case 'staff_member_file':
+        return MemberFilePreviewPage(store: st, s: s, member: st.members.first);
       case 'staff_scan':
         return RootShell(store: st, s: s, initialIndex: 1);
       case 'staff_inside':
@@ -176,4 +186,28 @@ class PairPreviewPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The member's own file at reception, opened the way the desk opens it, so the
+/// review sees the sheet itself and not a lookalike.
+class MemberFilePreviewPage extends StatefulWidget {
+  final Store store;
+  final S s;
+  final Member member;
+  const MemberFilePreviewPage({super.key, required this.store, required this.s, required this.member});
+  @override
+  State<MemberFilePreviewPage> createState() => _MemberFilePreviewPageState();
+}
+
+class _MemberFilePreviewPageState extends State<MemberFilePreviewPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showMemberFileSheet(context, widget.store, widget.s, widget.member);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(backgroundColor: C.bg);
 }

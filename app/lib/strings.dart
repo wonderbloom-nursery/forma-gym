@@ -82,6 +82,30 @@ class S {
   String get pairScanTitle => t('امسح بالكاميرا', 'Scan with the camera');
   String get pairGalleryTitle => t('اختار صورة من المعرض', 'Choose a photo from the gallery');
   String get pairGallerySub => t('صوّر الكود واختار الصورة', 'Photograph the code');
+  String get pairCodeAction => t('كود الربط', 'Pairing code');
+  String get pairLoading => t('بنجيب الكود...', 'Getting the code...');
+  String get pairLoadFailed => t('مش عارفين نجيب الكود. اتأكد من النت وجرب تاني.', 'Could not get the code. Check the connection and try again.');
+  String get retryWord => t('جرب تاني', 'Try again');
+
+  // ---- one message per thing that can go wrong on a form ----
+  String get errCodeEmpty => t('اكتب كود العضو', 'Type the member code');
+  String get errCodeNotFound => t('الكود ده مش موجود. راجع الاستقبال.', 'No member has that code. Check with reception.');
+  String get errPhoneEmpty => t('اكتب رقم الموبايل', 'Type the mobile number');
+  String get errPhoneFormat => t('رقم الموبايل لازم 11 رقم ويبدأ بـ 01', 'The number must be 11 digits and start with 01');
+  String get errPhoneMismatch => t('الرقم ده مش مطابق للكود. اكتب نفس الرقم اللي عند الاستقبال.', 'That number does not match the code. Use the number reception has.');
+  String get errPassEmpty => t('اكتب كلمة السر', 'Type the password');
+  String get errPassShort => t('كلمة السر 6 حروف على الأقل', 'The password needs at least 6 characters');
+  String get errAlreadyActivated => t('الكود ده اتفعّل قبل كده. سجّل الدخول بالموبايل وكلمة السر.', 'That code is already activated. Sign in with the number and password.');
+  String get errBadCreds => t('الرقم أو كلمة السر غلط', 'Wrong number or password');
+  String get errNoAccount => t('مفيش حساب بالرقم ده. جرّب «أول مرة».', 'No account with that number. Try First time.');
+  String get errNetwork => t('مفيش نت. جرب تاني.', 'No connection. Try again.');
+  String get errNameEmpty => t('اكتب اسم العضو', 'Type the member name');
+  String get errPhoneTaken => t('الرقم ده مستخدم لعضو تاني', 'That number is already used by another member');
+  String get errUserEmpty => t('اكتب اسم المستخدم', 'Type the username');
+  String get errUserShort => t('اسم المستخدم 3 حروف على الأقل', 'The username needs at least 3 characters');
+  String get errConfirm => t('تأكيد كلمة السر مش زيها', 'The two passwords do not match');
+  String get errAlreadyRegistered => t('فيه حساب بالفعل. سجّل الدخول بيه.', 'An account already exists. Sign in with it.');
+
   String get pairTypeInstead => t('مش لازم تصوّر: تقدر تكتب الكود والموبايل في شاشة الدخول.', 'No camera needed: the member can type this code and their number on the sign-in screen.');
   String get pairCodeLabel => t('كود العضو', 'Member code');
   String get pairPhoneLabel => t('الموبايل', 'Mobile');
