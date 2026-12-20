@@ -6,7 +6,7 @@ import 'ui.dart';
 
 /// Bump this with every published build. It is compared against the
 /// versionCode in update.json on the demo host.
-const int kVersionCode = 13;
+const int kVersionCode = 16;
 const String kUpdateUrl = 'https://wonderbloom-nursery.github.io/forma-gym/update.json';
 const String kApkUrl = 'https://wonderbloom-nursery.github.io/forma-gym/FormaGym.apk';
 
