@@ -1,7 +1,7 @@
 name: forma_gym
 description: "Forma Gym member and staff app"
 publish_to: 'none'
-version: 2.2.5+15
+version: 2.2.7+17
 
 environment:
   sdk: ^3.5.0

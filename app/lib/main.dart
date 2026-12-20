@@ -1771,7 +1771,7 @@ class MorePage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.info_outline, color: C.muted),
                   title: Text(s.appVersion, style: T.body),
-                  trailing: const Text('2.2.5', style: TextStyle(fontSize: 12.5, color: C.muted)),
+                  trailing: const Text('2.2.7', style: TextStyle(fontSize: 12.5, color: C.muted)),
                 ),
               ]),
             ),
